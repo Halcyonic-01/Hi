@@ -1,0 +1,771 @@
+1
+set ns [new Simulator]
+
+set tf [open 1.tr w]
+set nf [open 1.nam w]
+
+$ns trace-all $tf
+$ns namtrace-all $nf
+
+for {set i 0} {$i < 3} {incr i} {
+    set n($i) [$ns node]
+}
+
+$ns duplex-link $n(0) $n(1) 1000Kb 60ms DropTail
+$ns duplex-link $n(1) $n(2) 500Kb 60ms DropTail
+
+$ns queue-limit $n(0) $n(1) 14
+$ns queue-limit $n(1) $n(2) 4
+
+$ns duplex-link-op $n(0) $n(1) queuePos 0.5
+$ns duplex-link-op $n(1) $n(2) queuePos 0.2
+
+set tcp [new Agent/TCP]
+set sink [new Agent/TCPSink]
+
+$ns attach-agent $n(0) $tcp
+$ns attach-agent $n(2) $sink
+$ns connect $tcp $sink
+
+$tcp set packetSize_ 1500
+
+set ftp [new Application/FTP]
+$ftp attach-agent $tcp
+
+$ns at 0.2 "$ftp start"
+$ns at 5.0 "$ftp stop"
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exit 0
+}
+
+$ns at 6.0 "finish"
+$ns run
+
+
+
+$1 == "d" {c++}
+
+END {
+    printf "No of packets dropped: %d\n", c
+}
+
+
+
+
+
+2
+set ns [new Simulator]
+
+set tf [open p2.tr w]
+set nf [open p2.nam w]
+
+$ns trace-all $tf
+$ns namtrace-all $nf
+
+for {set i 0} {$i < 4} {incr i} {
+    set n($i) [$ns node]
+}
+
+$ns color 1 red
+$ns color 2 blue
+
+$n(0) label Source/TCP
+$n(1) label Source/UDP
+$n(2) label Router
+$n(3) label Destination
+
+$ns duplex-link $n(0) $n(2) 100Mb 1ms DropTail
+$ns duplex-link $n(1) $n(2) 100Mb 1ms DropTail
+$ns duplex-link $n(2) $n(3) 100Mb 1ms DropTail
+
+set tcp [new Agent/TCP]
+set ftp [new Application/FTP]
+set sink [new Agent/TCPSink]
+
+$ns attach-agent $n(0) $tcp
+$ftp attach-agent $tcp
+$ns attach-agent $n(3) $sink
+$ns connect $tcp $sink
+
+$tcp set class_ 1
+
+set udp [new Agent/UDP]
+set cbr [new Application/Traffic/CBR]
+set null [new Agent/Null]
+
+$ns attach-agent $n(1) $udp
+$cbr attach-agent $udp
+$ns attach-agent $n(3) $null
+$ns connect $udp $null
+
+$udp set class_ 2
+
+$cbr set packetSize_ 500
+$cbr set interval_ 0.01
+
+$ns at 0.1 "$cbr start"
+$ns at 0.2 "$ftp start"
+$ns at 9.5 "$cbr stop"
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exit 0
+}
+
+$ns at 10.0 "finish"
+$ns run
+
+
+$1=="r" && $3==2 && $4==3 && $5=="tcp" {t++}
+
+$1=="r" && $3==2 && $4==3 && $5=="cbr" {u++}
+
+END {
+    printf "Total number of packets sent by TCP : %d\n", t
+    printf "Total number of packets sent by UDP : %d\n", u
+}
+
+
+
+
+
+3
+set ns [new Simulator]
+
+set tf [open p3ping.tr w]
+set nf [open p3ping.nam w]
+
+$ns trace-all $tf
+$ns namtrace-all $nf
+
+for {set i 0} {$i < 7} {incr i} {
+    set n($i) [$ns node]
+}
+
+$ns color 1 red
+$ns color 2 blue
+
+$n(2) label Router
+foreach i {0 4 5 6} {
+    $n($i) label Ping$i
+}
+
+$ns duplex-link $n(0) $n(2) 100Mb 300ms DropTail
+$ns duplex-link $n(2) $n(6) 1Mb 300ms DropTail
+$ns duplex-link $n(5) $n(2) 100Mb 300ms DropTail
+$ns duplex-link $n(2) $n(4) 1Mb 300ms DropTail
+$ns duplex-link $n(3) $n(2) 1Mb 300ms DropTail
+$ns duplex-link $n(1) $n(2) 1Mb 300ms DropTail
+
+$ns queue-limit $n(0) $n(2) 5
+$ns queue-limit $n(2) $n(6) 2
+$ns queue-limit $n(2) $n(4) 3
+$ns queue-limit $n(5) $n(2) 5
+
+foreach i {0 4 5 6} {
+    set ping($i) [new Agent/Ping]
+    $ns attach-agent $n($i) $ping($i)
+}
+
+$ping(0) set packetSize_ 50000
+$ping(5) set packetSize_ 50000
+
+$ping(0) set class_ 1
+$ping(5) set class_ 2
+
+$ns connect $ping(0) $ping(4)
+$ns connect $ping(5) $ping(6)
+
+Agent/Ping instproc recv {from rtt} {
+    $self instvar node_
+    puts "The node [$node_ id] received a reply from $from with the round trip time of $rtt"
+}
+
+foreach i {0 5} {
+    foreach t {0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9
+               1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9} {
+        $ns at $t "$ping($i) send"
+    }
+}
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exit 0
+}
+
+$ns at 5.0 "finish"
+$ns run
+
+
+
+$1=="d" {c++}
+
+END {
+    printf "The total no of packets dropped due to congestion %d\n", c
+}
+
+
+
+
+
+4
+set ns [new Simulator]
+
+set tf [open p4.tr w]
+set nf [open p4.nam w]
+
+$ns trace-all $tf
+$ns namtrace-all $nf
+
+for {set i 0} {$i < 5} {incr i} {
+    set n($i) [$ns node]
+}
+
+$ns make-lan -trace on "$n(0) $n(1) $n(2) $n(3) $n(4)" \
+    100Mb 10ms LL Queue/DropTail Mac/802_3
+
+$ns color 1 red
+$ns color 2 blue
+$ns color 3 green
+
+set tcp0 [new Agent/TCP]
+set ftp0 [new Application/FTP]
+set sink2 [new Agent/TCPSink]
+
+$ns attach-agent $n(0) $tcp0
+$ftp0 attach-agent $tcp0
+$ns attach-agent $n(2) $sink2
+$ns connect $tcp0 $sink2
+
+$tcp0 set class_ 2
+
+set udp [new Agent/UDP]
+set cbr [new Application/Traffic/CBR]
+set null [new Agent/Null]
+
+$ns attach-agent $n(2) $udp
+$cbr attach-agent $udp
+$ns attach-agent $n(1) $null
+$ns connect $udp $null
+
+$udp set class_ 1
+
+set tcp1 [new Agent/TCP]
+set ftp1 [new Application/FTP]
+set sink3 [new Agent/TCPSink]
+
+$ns attach-agent $n(1) $tcp1
+$ftp1 attach-agent $tcp1
+$ns attach-agent $n(3) $sink3
+$ns connect $tcp1 $sink3
+
+$tcp1 set class_ 3
+
+$cbr set interval_ 0.001
+
+$ns at 0.1 "$cbr start"
+$ns at 1.2 "$ftp1 start"
+$ns at 1.3 "$ftp0 start"
+
+$ns at 9.5 "$cbr stop"
+$ns at 9.5 "$ftp1 stop"
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exit 0
+}
+
+$ns at 10.0 "finish"
+$ns run
+
+
+$1=="c" {c++}
+
+END {
+    printf "The total Packet Collision %d\n", c
+}
+
+
+
+
+
+5
+set ns [new Simulator]
+set tf [open p5.tr w]
+$ns trace-all $tf
+
+set topo [new Topography]
+$topo load_flatgrid 700 700
+
+set nf [open p5.nam w]
+$ns namtrace-all-wireless $nf 700 700
+
+$ns node-config -adhocRouting DSDV -llType LL \
+    -ifqType Queue/DropTail -macType Mac/802_11 \
+    -ifqLen 50 -phyType Phy/WirelessPhy \
+    -channelType Channel/WirelessChannel \
+    -propType Propagation/TwoRayGround \
+    -antType Antenna/OmniAntenna \
+    -topoInstance $topo \
+    -agentTrace ON -routerTrace ON
+
+create-god 4
+
+for {set i 0} {$i < 4} {incr i} {
+    set n($i) [$ns node]
+}
+
+foreach i {0 1 2 3} x {50 200 400 600} \
+    speed {15 25 25 25} label {tcp0 sink1 tcp1 sink2} {
+
+    $n($i) label $label
+    $n($i) set X_ $x
+    $n($i) set Y_ $x
+    $n($i) set Z_ 0
+
+    $ns at 0.1 "$n($i) setdest $x $x $speed"
+}
+
+foreach i {0 2} j {1 3} t {5 10} {
+    set tcp [new Agent/TCP]
+    set ftp [new Application/FTP]
+    set sink [new Agent/TCPSink]
+
+    $ns attach-agent $n($i) $tcp
+    $ftp attach-agent $tcp
+    $ns attach-agent $n($j) $sink
+    $ns connect $tcp $sink
+
+    $ns at $t "$ftp start"
+}
+
+$ns at 100 "$n(2) setdest 500 500 25"
+
+proc finish {} {
+    global ns tf nf
+
+    $ns flush-trace
+    close $tf
+    close $nf
+
+    exit 0
+}
+
+$ns at 250 "finish"
+$ns run
+
+
+$1 == "r" && $4 == "AGT" && ($3 == "_1_" || $3 == "_3_") {
+    c[$3]++
+    b[$3] += $8
+    t[$3] = $2
+}
+
+END {
+    if (t["_1_"] != 0) {
+        a = c["_1_"] * b["_1_"] * 8 / (t["_1_"] * 1000000)
+    }
+    else {
+        a = 0
+    }
+
+    if (t["_3_"] != 0) {
+        d = c["_3_"] * b["_3_"] * 8 / (t["_3_"] * 1000000)
+    }
+    else {
+        d = 0
+    }
+
+    printf "The Throughput from n0 to n1: %f Mbps\n", a
+    printf "The Throughput from n2 to n3: %f Mbps\n", d
+}
+
+
+
+
+
+6
+#include <stdio.h>
+#include <string.h>
+
+char g[]="10001000000100001", t[128], r[128];
+int n,i,j;
+
+void crc(){
+    strcpy(r,t);
+
+    for(i=0;i<n;i++){
+        if(r[i]=='1'){
+            for(j=0;j<17;j++){
+                r[i+j]=(r[i+j]==g[j])?'0':'1';
+            }
+        }
+    }
+}
+
+int main(){
+    int e,pos;
+
+    printf("Enter poly: ");
+    scanf("%111s",t);
+    n=strlen(t);
+
+    printf("Generating Polynomial is: %s\n",g);
+
+    strcat(t,"0000000000000000");
+    printf("Modified t[u] is: %s\n",t);
+
+    crc();
+    printf("Checksum is: %s\n",r+n);
+
+    strcpy(t+n,r+n);
+    printf("FinalCodeword is: %s\n",t);
+
+    printf("Test Error detection 0(yes) 1(no) ? : ");
+    scanf("%d",&e);
+
+    if(e==0){
+        printf("Enter position where error is to inserted: ");
+        scanf("%d",&pos);
+
+        if(pos<0 || pos>=n+16) return 1;
+
+        t[pos]=(t[pos]=='0')?'1':'0';
+        printf("Errorneous data: %s\n",t);
+    }
+
+    crc();
+
+    if(strchr(r+n,'1')){
+        printf("Error detected.\n");
+    }
+    else{
+        printf("No Error Detected.\n");
+    }
+
+    return 0;
+}
+
+
+
+
+
+7
+#include<stdio.h>
+
+int d[10][10],g[10][10],via[10][10];
+int i,j,k,n;
+
+void rout_table()
+{
+    printf("Enter cost matrix:\n");
+    for(i=0;i<n;i++)
+    for(j=0;j<n;j++)
+    {
+        scanf("%d",&g[i][j]);
+        if(g[i][j]!=999) d[i][j]=1;
+    }
+}
+
+int main()
+{
+    printf("Enter number of nodes: ");
+    scanf("%d",&n);
+    rout_table();
+
+    for(i=0;i<n;i++)
+    for(j=0;j<n;j++)
+        via[i][j]=i;
+
+    for(i=0;i<n;i++)
+    for(j=0;j<n;j++)
+    if(d[i][j])
+    for(k=0;k<n;k++)
+    {
+        if(g[i][j]+g[j][k]<g[i][k])
+        {
+            g[i][k]=g[i][j]+g[j][k];
+            via[i][k]=j;
+        }
+    }
+
+    for(i=0;i<n;i++)
+    {
+        printf("Router %c:\n",i+97);
+        for(j=0;j<n;j++)
+            printf("%c :: %d via %c\n",j+97,g[i][j],via[i][j]+97);
+    }
+
+    return 0;
+}
+
+
+
+
+
+8
+#include <stdio.h>
+
+int main()
+{
+    int n,i,j,k,u,src,min;
+    int c[10][10],d[10],p[10],s[10]={0};
+
+    printf("Enter number of nodes: ");
+    scanf("%d",&n);
+
+    printf("Enter cost matrix:\n");
+    for(i=0;i<n;i++){
+        for(j=0;j<n;j++){
+            scanf("%d",&c[i][j]);
+        }
+    }
+
+    printf("Enter source node: ");
+    scanf("%d",&src);
+
+    for(i=0;i<n;i++){
+        d[i]=c[src][i];
+        p[i]=src;
+    }
+
+    s[src]=1;
+
+    for(i=1;i<n;i++){
+        min=999,u=-1;
+
+        for(j=0;j<n;j++){
+            if(!s[j] && d[j]<min){
+                min=d[u=j];
+            }
+        }
+
+        if(u==-1){
+            break;
+        }
+
+        s[u]=1;
+
+        for(j=0;j<n;j++){
+            if(!s[j] && d[u]+c[u][j]<d[j]){
+                d[j]=d[u]+c[u][j];
+                p[j]=u;
+            }
+        }
+    }
+
+    for(i=0;i<n;i++){
+        if(i!=src){
+            if(d[i]==999){
+                printf("%d is not reachable from %d\n",i,src);
+            }
+            else{
+                for(k=i;k!=src;k=p[k]){
+                    printf("%d<-",k);
+                }
+                printf("%d=%d\n",src,d[i]);
+            }
+        }
+    }
+
+    return 0;
+}
+
+
+
+
+
+9
+#include<stdio.h>
+
+int min(int x,int y)
+{
+    return x<y ? x:y;
+}
+
+int main()
+{
+    int cap,process,nsec,inp[25];
+    int i,count=0,drop,mini;
+
+    printf("Enter The Bucket Size\n");
+    scanf("%d",&cap);
+
+    printf("Enter The Operation Rate\n");
+    scanf("%d",&process);
+
+    printf("Enter The No. Of Seconds You Want To Stimulate\n");
+    scanf("%d",&nsec);
+
+    for(i=0;i<nsec;i++)
+    {
+        printf("Enter The Size Of The Packet Entering At %d sec\n",i+1);
+        scanf("%d",&inp[i]);
+    } 
+
+    printf("Second|Packet Recieved|Packet Sent|Packet Left|Packet Dropped|\n");
+
+    for(i=0;i<nsec || count>0;i++)
+    {
+        int recv = i<nsec ? inp[i]:0;
+
+        count+=recv;
+
+        drop=count>cap ? count-cap:0;
+        count=min(count,cap);
+
+        mini=min(count,process);
+        count-=mini;
+
+        printf("%d\t%d\t\t%d\t\t%d\t\t%d\n",
+               i+1,recv,mini,count,drop);
+    }
+
+    return 0;
+}
+
+
+
+
+
+10
+server.c
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+
+int main() {
+    int s, c, n, yes = 1;
+    char name[100] = {0}, b[1024];
+    FILE *f;
+
+    struct sockaddr_in a = {0}, peer;
+    socklen_t len = sizeof(peer);
+
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+
+    a.sin_family = AF_INET;
+    a.sin_port = htons(6490);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    if (bind(s, (struct sockaddr*)&a, sizeof(a)) < 0 || listen(s, 10) < 0) {
+        perror("server");
+        return 1;
+    }
+
+    puts("SERVER is online!");
+    puts("SERVER: Waiting for the client...");
+
+    c = accept(s, (struct sockaddr*)&peer, &len);
+
+    if (c < 0) {
+        return 1;
+    }
+
+    printf("SERVER: Got connection from %s\n", inet_ntoa(peer.sin_addr));
+
+    for (n = 0; n < 99 && recv(c, name+n, 1, 0) == 1 && name[n]; n++) {
+    }
+
+    printf("SERVER: File requested: '%s'\n", name);
+
+    f = fopen(name, "rb");
+
+    if (!f) {
+        puts("File not found");
+        send(c, "File not found", 14, 0);
+    }
+    else {
+        printf("SERVER: '%s' found and ready to transfer.\n", name);
+
+        while ((n = fread(b, 1, sizeof(b), f)) > 0) {
+            int i = 0, k;
+
+            while (i < n && (k = send(c, b+i, n-i, 0)) > 0) {
+                i += k;
+            }
+
+            if (i < n) {
+                fclose(f);
+                close(c);
+                close(s);
+                return 1;
+            }
+        }
+
+        fclose(f);
+    }
+
+    close(c);
+    close(s);
+
+    puts("Transfer successful");
+    return 0;
+}
+
+
+client.c
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+
+int main() {
+    int s, n;
+    char name[100], b[1024];
+
+    struct sockaddr_in a = {0};
+
+    s = socket(AF_INET, SOCK_STREAM, 0);
+
+    a.sin_family = AF_INET;
+    a.sin_port = htons(6490);
+    a.sin_addr.s_addr = inet_addr("127.0.0.1");
+
+    if (connect(s, (struct sockaddr*)&a, sizeof(a)) < 0) {
+        perror("connect");
+        return 1;
+    }
+
+    puts("CLIENT is online!");
+    printf("CLIENT: Enter the filename to be displayed: ");
+
+    if (!fgets(name, sizeof(name), stdin)) {
+        return 1;
+    }
+
+    name[strcspn(name, "\n")] = 0;
+
+    printf("CLIENT: Sending file name '%s'\n", name);
+
+    send(s, name, strlen(name)+1, 0);
+
+    printf("Displaying the contents of '%s':\n\n", name);
+
+    while ((n = recv(s, b, sizeof(b), 0)) > 0) {
+        fwrite(b, 1, n, stdout);
+    }
+
+    puts("");
+    close(s);
+
+    return 0;
+}
